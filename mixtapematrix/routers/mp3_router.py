@@ -13,7 +13,7 @@ from ..progress import ProgressFactory, no_progress
 from .files import (
     glob_prefix,
     is_glob,
-    make_exclusion_test,
+    relative_exclusion_test,
     search_files,
     subtree_test,
 )
@@ -97,7 +97,7 @@ def _tag_matches(tags: Tags, key: TagField, values: list[str]) -> bool:
     return tag_value is not None and tag_value.lower() in {v.lower() for v in values}
 
 
-def _entry_matches(tags: Tags, path: str, entry: Mp3Match) -> bool:
+def entry_matches(tags: Tags, path: str, entry: Mp3Match) -> bool:
     """
     An entry matches when any of its own tags match, or its folder holds the (absolute)
     path, its include block (if any) does too, and its exclude block does not. Include and
@@ -109,9 +109,9 @@ def _entry_matches(tags: Tags, path: str, entry: Mp3Match) -> bool:
         or (entry.folder is not None and subtree_test(entry.folder)(path))
     ):
         return False
-    if entry.include is not None and not _entry_matches(tags, path, entry.include):
+    if entry.include is not None and not entry_matches(tags, path, entry.include):
         return False
-    return entry.exclude is None or not _entry_matches(tags, path, entry.exclude)
+    return entry.exclude is None or not entry_matches(tags, path, entry.exclude)
 
 
 class TagRouter:
@@ -159,7 +159,7 @@ class TagRouter:
             self.cache.save(found)
         return found
 
-    def _check_source(self) -> None:
+    def check_source(self) -> None:
         if os.path.isfile(self.matrix_config.source_path):
             raise ValueError(
                 f"{self.matrix_config.source_path} is not a directory. TagRouter only works on directories, not individual files."
@@ -180,7 +180,7 @@ class TagRouter:
 
     def _mp3_paths(self) -> list[str]:
         """Every non-excluded MP3 under the source directory."""
-        self._check_source()
+        self.check_source()
         return [
             p
             for p in search_files(
@@ -199,7 +199,7 @@ class TagRouter:
         The current exclude_paths are still applied, because the cache may have been
         built under different ones. Nothing is written back to the cache.
         """
-        self._check_source()
+        self.check_source()
         cached = self.cache.load() if self.cache else {}
         if not cached:
             return None
@@ -207,25 +207,10 @@ class TagRouter:
 
     def _from_cache(self, cached: dict[str, Entry]) -> Iterator[tuple[str, Tags]]:
         root = os.path.abspath(self.matrix_config.source_path)  # so paths join absolute
-        is_excluded = make_exclusion_test(self.matrix_config.exclude_paths)
-        dirs: dict[str, bool] = {"": False}  # relative dir -> excluded, by memo
-
-        def dir_excluded(rel_dir: str) -> bool:
-            # Like the walk: a directory is removed if it, or any directory above it
-            # beneath the source, is. The source directory itself is never tested.
-            if rel_dir not in dirs:
-                dirs[rel_dir] = dir_excluded(os.path.dirname(rel_dir)) or is_excluded(
-                    os.path.join(root, rel_dir), True
-                )
-            return dirs[rel_dir]
-
+        is_excluded = relative_exclusion_test(root, self.matrix_config.exclude_paths)
         for rel, (_, tags) in cached.items():
-            if tags is None:
-                continue
-            path = os.path.join(root, rel)
-            if dir_excluded(os.path.dirname(rel)) or is_excluded(path, False):
-                continue
-            yield path, tags
+            if tags is not None and not is_excluded(rel):
+                yield os.path.join(root, rel), tags
 
     def entries(self, refresh: bool = False) -> Iterator[tuple[str, Tags]]:
         """
@@ -292,7 +277,7 @@ class TagRouter:
                 continue  # No ID3 tag: this tool only works with tagged files.
             absolute = os.path.join(root, rel)
             if any(
-                _entry_matches(tags, absolute, entry)
+                entry_matches(tags, absolute, entry)
                 for entry in self.matrix_config.mp3_files
             ):
                 yield os.path.join(source_path, rel)

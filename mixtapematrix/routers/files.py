@@ -137,6 +137,32 @@ def make_exclusion_test(exclude_paths: Iterable[str] = ()) -> ExclusionTest:
     return is_excluded
 
 
+def relative_exclusion_test(
+    root: str, exclude_paths: Iterable[str] = ()
+) -> Callable[[str], bool]:
+    """
+    A test for whether a file, given relative to `root`, is removed by
+    `exclude_paths`, for callers holding a file list instead of walking the tree.
+    """
+    root = os.path.abspath(root)  # so paths join absolute
+    is_excluded = make_exclusion_test(exclude_paths)
+    dirs: dict[str, bool] = {"": False}  # relative dir -> excluded, by memo
+
+    def dir_excluded(rel_dir: str) -> bool:
+        # Like the walk: a directory is removed if it, or any directory above it
+        # beneath the source, is. The source directory itself is never tested.
+        if rel_dir not in dirs:
+            dirs[rel_dir] = dir_excluded(os.path.dirname(rel_dir)) or is_excluded(
+                os.path.join(root, rel_dir), True
+            )
+        return dirs[rel_dir]
+
+    return lambda rel: (
+        dir_excluded(os.path.dirname(rel))
+        or is_excluded(os.path.join(root, rel), False)
+    )
+
+
 def search_files(source_path: str, exclude_paths: Iterable[str] = ()) -> Generator[str]:
     """
     Walk the source path and yield all files, except those `exclude_paths` removes
