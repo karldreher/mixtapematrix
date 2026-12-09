@@ -115,6 +115,28 @@ It takes the same keys as an entry (`artist`, `album`, `genre`, `album_artist`, 
 
 `include:` and `exclude:` are applied to cached tags, so adding or changing one never invalidates the tag cache.
 
+## Build a matrix in your browser
+
+Prefer pointing and clicking to writing YAML? Start the builder:
+
+```
+mixtape --web
+# Open a specific file (default: ./matrix.yaml), pick a port, or only print the URL
+mixtape --web --config other.yaml --port 8000 --no-browser
+```
+
+Your library is on the left and your matrix is on the right. Choose a source and a
+destination folder, then press **+** on an artist, album, genre or folder, or drag it
+into a rule. Matched music lights up as you go, using the same matching as
+`mixtape run`, and **Save** is available once the file is valid.
+
+- The library is read once per session. With a `cache:` block (on by default for new
+  files) it uses the same tag cache as the other commands. **Rescan** picks up changes.
+- Saving rewrites the whole file, so YAML comments are not carried over. A file with
+  comments is first copied to `matrix.yaml.bak`.
+- The builder is only reachable from your own computer, and needs the full URL printed
+  at startup. Press Ctrl+C to stop it.
+
 ## Run the tool
 
 ```
