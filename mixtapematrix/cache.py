@@ -373,19 +373,17 @@ def clean_cache(
     single-instance lock, so no other process can be mid-write while this runs.
     """
     directory = directory or cache_dir()
-    removed: list[Removed] = []
-    for path in _cache_files(directory):
-        if path.name.endswith(TMP_SUFFIX):
-            reason = "interrupted write"
-        elif path.name.endswith(CACHE_SUFFIX):
-            reason = "all" if all_files else _stale_reason(_read_header_at(path), now())
-        else:
-            continue
-        if reason is None:
-            continue
-        size = path.stat().st_size
-        path.unlink()
-        removed.append(Removed(path.name, reason, size))
+    removed = [
+        Removed(p.name, "interrupted write", p.stat().st_size)
+        for p in _cache_files(directory)
+        if p.name.endswith(TMP_SUFFIX)
+    ] + [
+        Removed(item.name, "all" if all_files else item.status, item.size)
+        for item in list_cache(now, directory)
+        if all_files or item.status != "ok"
+    ]
+    for item in removed:
+        (directory / item.name).unlink()
     # Leave no empty directory behind.
     with suppress(OSError):
         directory.rmdir()
