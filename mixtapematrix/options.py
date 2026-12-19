@@ -2,7 +2,7 @@ import functools
 
 import click
 
-from mixtapematrix.cache import TAG_FIELDS, TagField
+from mixtapematrix.cache import TAG_FIELDS
 from mixtapematrix.lock import hold_lock
 from mixtapematrix.service import MixtapeMatrix
 
@@ -17,13 +17,11 @@ def library_options(refresh: bool = False):
         @functools.wraps(func)
         def command(*, config, debug, verbose, no_cache, refresh=False, **kwargs):
             hold_lock()
-            prune = kwargs.pop("prune", False)
             matrix = MixtapeMatrix(
                 config=config,
                 debug=debug,
                 verbose=verbose,
                 use_cache=not no_cache,
-                prune=prune,
                 refresh=refresh,
             )
             return func(matrix=matrix, **kwargs)
@@ -63,21 +61,22 @@ def library_options(refresh: bool = False):
 
 
 def filter_options(func):
-    """Adds one --<tag> filter option per tag field, e.g. --artist, --album-artist."""
+    """
+    Adds one --<tag> filter option per tag field, e.g. --artist, --album-artist.
+    The command receives the filters that were given as `where`, keyed by tag name.
+    """
+
+    @functools.wraps(func)
+    def command(**kwargs):
+        given = {name: kwargs.pop(f"filter_{name}") for name in TAG_FIELDS}
+        where = {name: value for name, value in given.items() if value is not None}
+        return func(where=where, **kwargs)
+
     for name in reversed(TAG_FIELDS):
         flags = {f"--{name.replace('_', '-')}", f"--{name}"}
-        func = click.option(
+        command = click.option(
             *sorted(flags, reverse=True),
             f"filter_{name}",
             help=f"Only count files whose {name} matches (case-insensitive)",
-        )(func)
-    return func
-
-
-def filters(options: dict) -> dict[TagField, str]:
-    """The --<tag> filters that were given, keyed by tag name."""
-    return {
-        name: options[f"filter_{name}"]
-        for name in TAG_FIELDS
-        if options[f"filter_{name}"] is not None
-    }
+        )(command)
+    return command

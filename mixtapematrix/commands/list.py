@@ -1,7 +1,7 @@
 import click
 
 from mixtapematrix.cache import TAG_FIELDS
-from mixtapematrix.options import filter_options, filters, library_options
+from mixtapematrix.options import filter_options, library_options
 
 
 @click.group(name="list")
@@ -13,7 +13,7 @@ def list_group():
 @click.argument("field", type=click.Choice(TAG_FIELDS))
 @filter_options
 @library_options(refresh=True)
-def list_tag(field, matrix, **options):
+def list_tag(field, matrix, where):
     """List distinct values of a tag.
 
     FIELD is one of artist, album, genre or album_artist. Prints each distinct
@@ -43,5 +43,5 @@ def list_tag(field, matrix, **options):
       mixtape list tag genre --config other.yaml
       mixtape list tag album_artist --no-cache
     """
-    for value in matrix.list_tag(field, where=filters(options)):
+    for value in matrix.list_tag(field, where):
         click.echo(value)

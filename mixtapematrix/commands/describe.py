@@ -1,7 +1,7 @@
 import click
 
 from mixtapematrix.cache import TAG_FIELDS
-from mixtapematrix.options import filter_options, filters, library_options
+from mixtapematrix.options import filter_options, library_options
 
 
 @click.group(name="describe")
@@ -14,7 +14,7 @@ def describe_group():
 @click.argument("value", required=False)
 @filter_options
 @library_options(refresh=True)
-def describe_tag(field, value, matrix, **options):
+def describe_tag(field, value, matrix, where):
     """Show a tag's values as a tree.
 
     The tag you choose is the top level. Below it comes whatever is left of
@@ -49,7 +49,7 @@ def describe_tag(field, value, matrix, **options):
       mixtape describe tag genre funk          only the funk section
       mixtape describe tag genre --artist Alpha
     """
-    for line in matrix.describe_tag(field, value, where=filters(options)):
+    for line in matrix.describe_tag(field, value, where):
         click.echo(line)
 
 

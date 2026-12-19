@@ -12,9 +12,9 @@ from mixtapematrix.options import library_options
     is_flag=True,
     help="Delete destination files that no matrix copied (off by default)",
 )
-def run(matrix):
+def run(matrix, prune):
     """Run the matrix described by a configuration file."""
-    matrix.run()
+    matrix.run(prune=prune)
 
 
 @click.command()
