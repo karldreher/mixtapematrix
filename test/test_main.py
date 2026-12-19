@@ -117,12 +117,12 @@ def test_default_template_validates(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     CliRunner().invoke(cli, ["init"])
     data = yaml.safe_load((tmp_path / "matrix.yaml").read_text())
-    Draft202012Validator(ConfigFile.json_schema()).validate(data)
+    Draft202012Validator(ConfigFile.model_json_schema()).validate(data)
     assert ConfigFile.model_validate(data).matrix[0].mp3_files
 
 
 def test_schema_forbids_extras_and_describes_every_property():
-    schema = ConfigFile.json_schema()
+    schema = ConfigFile.model_json_schema()
     matrix = schema["$defs"]["MatrixConfig"]
     assert all(d["additionalProperties"] is False for d in schema["$defs"].values())
     assert all("description" in p for p in matrix["properties"].values())
@@ -158,13 +158,13 @@ def test_init_schema_only_leaves_config_alone(tmp_path, monkeypatch):
     assert runner.invoke(cli, ["init", "--schema-only"]).exit_code == 0
     assert not (tmp_path / "matrix.yaml").exists()
     schema_path = tmp_path / "matrix.schema.json"
-    assert json.loads(schema_path.read_text()) == ConfigFile.json_schema()
+    assert json.loads(schema_path.read_text()) == ConfigFile.model_json_schema()
     # works alongside an existing config and refreshes a stale schema
     (tmp_path / "matrix.yaml").write_text("matrix: []\n")
     schema_path.write_text("{}")
     assert runner.invoke(cli, ["init", "--schema-only"]).exit_code == 0
     assert (tmp_path / "matrix.yaml").read_text() == "matrix: []\n"
-    assert json.loads(schema_path.read_text()) == ConfigFile.json_schema()
+    assert json.loads(schema_path.read_text()) == ConfigFile.model_json_schema()
 
 
 @pytest.mark.parametrize("other", ["--no-json-schema", "--force"])
@@ -189,7 +189,7 @@ def test_init_force_overwrites(tmp_path, monkeypatch):
 @pytest.mark.parametrize("json_schema", [True, False])
 def test_default_config_yaml_validates_against_schema(json_schema):
     data = yaml.safe_load(ConfigFile.default_config_yaml(json_schema=json_schema))
-    Draft202012Validator(ConfigFile.json_schema()).validate(data)
+    Draft202012Validator(ConfigFile.model_json_schema()).validate(data)
     ConfigFile.model_validate(data)
 
 
@@ -200,7 +200,7 @@ def write_cache_config(tmp_path):
 
 
 def test_cache_block_accepted_and_in_schema():
-    schema = ConfigFile.json_schema()
+    schema = ConfigFile.model_json_schema()
     assert "ttl" in schema["$defs"]["CacheConfig"]["properties"]
     assert "cache" in schema["properties"]
     config = ConfigFile.model_validate(
@@ -228,7 +228,7 @@ def test_non_string_ttl_rejected(ttl):
 
 
 def test_invalid_ttl_rejected_by_json_schema():
-    validator = Draft202012Validator(ConfigFile.json_schema())
+    validator = Draft202012Validator(ConfigFile.model_json_schema())
     assert not validator.is_valid({"matrix": [], "cache": {"ttl": "1h30m"}})
     assert validator.is_valid({"matrix": [], "cache": {"ttl": "1mo"}})
 
@@ -443,7 +443,7 @@ def test_missing_glob_exclude_path_is_accepted(tmp_path):
 
 
 def test_schema_describes_exclude_options():
-    schema = ConfigFile.json_schema()
+    schema = ConfigFile.model_json_schema()
     matrix = schema["$defs"]["MatrixConfig"]["properties"]
     assert "exclude_paths" in matrix and "exclude_path" not in matrix
     assert matrix["exclude_paths"]["type"] == "array"

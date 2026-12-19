@@ -71,7 +71,7 @@ def test_lock_is_released_after_a_failing_command(tmp_path, monkeypatch):
 def test_lock_is_released_after_init_exits(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     runner = CliRunner()
-    assert runner.invoke(cli, ["init"]).exit_code == 0  # init calls sys.exit
+    assert runner.invoke(cli, ["init"]).exit_code == 0
     assert runner.invoke(cli, ["cache", "clean"]).exit_code == 0
 
 

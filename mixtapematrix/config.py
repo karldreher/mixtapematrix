@@ -1,8 +1,5 @@
-import json
 import os
-import sys
 from datetime import timedelta
-from pathlib import Path
 from typing import Annotated, Any
 
 import click
@@ -263,11 +260,6 @@ class ConfigFile(BaseModel):
                     )
 
     @staticmethod
-    def json_schema() -> dict:
-        """JSON Schema for editing a config file (validation mode, no computed fields)."""
-        return ConfigFile.model_json_schema(mode="validation")
-
-    @staticmethod
     def default_config_yaml(json_schema: bool = True) -> str:
         """The default config, built from plain data so it validates against the models."""
         default = {
@@ -322,31 +314,3 @@ class ConfigFile(BaseModel):
             "# cache:\n"
             "#   ttl: 2d\n"
         )
-
-    @staticmethod
-    def write_schema():
-        # The schema is derived from the models, so it is always refreshed.
-        Path(SCHEMA_FILENAME).write_text(
-            json.dumps(ConfigFile.json_schema(), indent=2) + "\n"
-        )
-        click.echo(f"JSON Schema written to {SCHEMA_FILENAME}")
-
-    @staticmethod
-    def create_default_config(
-        json_schema: bool = True, force: bool = False, schema_only: bool = False
-    ):
-        if schema_only:
-            ConfigFile.write_schema()
-            sys.exit(0)
-        config_path = Path(CONFIG_FILENAME)
-        if config_path.exists() and not force:
-            click.echo(
-                f"Configuration file already exists at {CONFIG_FILENAME}. "
-                "Use --force to overwrite it."
-            )
-            sys.exit(1)
-        config_path.write_text(ConfigFile.default_config_yaml(json_schema))
-        click.echo(f"Default configuration file created at {CONFIG_FILENAME}")
-        if json_schema:
-            ConfigFile.write_schema()
-        sys.exit(0)
