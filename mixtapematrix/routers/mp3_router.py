@@ -125,15 +125,14 @@ class TagRouter:
         self.cache = cache
         self.progress = progress
 
-    def _discover_tags(self, mp3_paths: list[str]) -> dict[str, Entry]:
+    def _fresh(
+        self, mp3_paths: list[str], cached: dict[str, Entry]
+    ) -> Iterator[tuple[str, str, int, Entry | None]]:
         """
-        Tags for every MP3, keyed by path relative to the source. Files whose mtime
-        matches the cache are not re-read. The cache is rewritten when anything changed.
+        (path, path relative to the source, mtime, cache entry) for every MP3 that
+        can be stat'ed. The entry is None unless the cache holds it at this mtime.
         """
         root = self.matrix_config.source_path
-        cached = self.cache.load() if self.cache else {}
-        found: dict[str, Entry] = {}
-        misses: list[tuple[str, str, int]] = []
         for path in mp3_paths:
             try:
                 mtime = os.stat(path).st_mtime_ns
@@ -142,18 +141,36 @@ class TagRouter:
                 continue
             rel = os.path.relpath(path, root)
             hit = cached.get(rel)
-            if hit and hit[0] == mtime:
+            yield path, rel, mtime, hit if hit and hit[0] == mtime else None
+
+    def _read_all(
+        self, paths: list[str], label: str
+    ) -> Iterator[tuple[str, Tags | None]]:
+        """(path, tags) for every path, in order, read in parallel behind a bar."""
+        # Tag reads are I/O-bound, so overlap them; map() preserves input order.
+        with ThreadPoolExecutor() as pool, self.progress(label, len(paths)) as bar:
+            for path, tags in zip(paths, pool.map(read_tags, paths), strict=True):
+                bar.update(1)
+                yield path, tags
+
+    def _discover_tags(self, mp3_paths: list[str]) -> dict[str, Entry]:
+        """
+        Tags for every MP3, keyed by path relative to the source. Files whose mtime
+        matches the cache are not re-read. The cache is rewritten when anything changed.
+        """
+        cached = self.cache.load() if self.cache else {}
+        found: dict[str, Entry] = {}
+        misses: dict[str, tuple[str, int]] = {}  # path -> (rel, mtime)
+        for path, rel, mtime, hit in self._fresh(mp3_paths, cached):
+            if hit:
                 found[rel] = hit
             else:
-                misses.append((path, rel, mtime))
+                misses[path] = (rel, mtime)
 
-        # Tag reads are I/O-bound, so overlap them; map() preserves input order.
-        label = f"Discovering files in {root}"
-        with ThreadPoolExecutor() as pool, self.progress(label, len(misses)) as bar:
-            read = pool.map(lambda miss: read_tags(miss[0]), misses)
-            for (_, rel, mtime), tags in zip(misses, read, strict=True):
-                found[rel] = (mtime, tags)
-                bar.update(1)
+        label = f"Discovering files in {self.matrix_config.source_path}"
+        for path, tags in self._read_all(list(misses), label):
+            rel, mtime = misses[path]
+            found[rel] = (mtime, tags)
 
         if self.cache and (misses or found.keys() != cached.keys()):
             self.cache.save(found)
@@ -254,28 +271,19 @@ class TagRouter:
         pass reads only the files that can be untagged, so it is not a complete
         discovery and must not be saved as one.
         """
-        root = self.matrix_config.source_path
         cached = self.cache.load() if self.cache else {}
-        unknown: list[str] = []
-        for path in self._mp3_paths():
-            try:
-                mtime = os.stat(path).st_mtime_ns
-            except OSError as e:
-                click.echo(f"Error reading {path}: {e}")
-                continue
-            hit = cached.get(os.path.relpath(path, root))
-            if hit and hit[0] == mtime and hit[1] is not None:
-                continue  # Cached as tagged and unchanged: cannot be untagged.
-            unknown.append(path)
-
-        label = f"Checking files in {root}"
-        found: list[str] = []
-        with ThreadPoolExecutor() as pool, self.progress(label, len(unknown)) as bar:
-            for path, tags in zip(unknown, pool.map(read_tags, unknown), strict=True):
-                if tags is None:
-                    found.append(os.path.abspath(path))
-                bar.update(1)
-        return found
+        # A file cached as tagged and unchanged cannot be untagged, so it is skipped.
+        unknown = [
+            path
+            for path, _, _, hit in self._fresh(self._mp3_paths(), cached)
+            if not (hit and hit[1] is not None)
+        ]
+        label = f"Checking files in {self.matrix_config.source_path}"
+        return [
+            os.path.abspath(path)
+            for path, tags in self._read_all(unknown, label)
+            if tags is None
+        ]
 
     @property
     def source(self) -> Iterator[str]:
