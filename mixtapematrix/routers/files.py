@@ -1,6 +1,5 @@
 import os
 import shutil
-import sys
 from collections.abc import Callable, Generator, Iterable
 from functools import cache
 from typing import Annotated
@@ -14,13 +13,9 @@ def copy_file(source: str, root: str, destination: str) -> str:
     `destination` unless it is already there. Returns the path it belongs at.
     """
     target = os.path.join(destination, os.path.relpath(source, root))
-    try:
-        if not os.path.exists(target):
-            os.makedirs(os.path.dirname(target), exist_ok=True)
-            shutil.copyfile(source, target)
-    except OSError as e:
-        print(f"Error copying {source} to {target}: {e}")
-        sys.exit(1)
+    if not os.path.exists(target):
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        shutil.copyfile(source, target)
     return target
 
 
@@ -36,21 +31,17 @@ def prune_destination(root: str, keep: set[str]) -> list[str]:
     directories included).
     """
     removed: list[str] = []
-    try:
-        for current, dirs, files in os.walk(root, topdown=False):
-            # Symlinks to directories are listed in dirs but never descended into.
-            links = [d for d in dirs if os.path.islink(os.path.join(current, d))]
-            for name in files + links:
-                path = os.path.join(current, name)
-                if path not in keep:
-                    os.remove(path)
-                    removed.append(path)
-            if current != root and not os.listdir(current):
-                os.rmdir(current)
-                removed.append(current)
-    except OSError as e:
-        print(f"Error pruning {root}: {e}")
-        sys.exit(1)
+    for current, dirs, files in os.walk(root, topdown=False):
+        # Symlinks to directories are listed in dirs but never descended into.
+        links = [d for d in dirs if os.path.islink(os.path.join(current, d))]
+        for name in files + links:
+            path = os.path.join(current, name)
+            if path not in keep:
+                os.remove(path)
+                removed.append(path)
+        if current != root and not os.listdir(current):
+            os.rmdir(current)
+            removed.append(current)
     return removed
 
 

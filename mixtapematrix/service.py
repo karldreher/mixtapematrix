@@ -122,11 +122,20 @@ class MixtapeMatrix:
             with self.progress(label, len(files)) as bar:
                 for file in files:
                     self.debug(f"Copying {file} to {destination}")
-                    kept.add(copy_file(file, source, destination))
+                    try:
+                        kept.add(copy_file(file, source, destination))
+                    except OSError as e:
+                        raise click.ClickException(
+                            f"Error copying {file} to {destination}: {e}"
+                        ) from e
                     bar.update(1)
         if prune:
             for root, kept in keep.items():
-                for path in prune_destination(root, kept):
+                try:
+                    pruned = prune_destination(root, kept)
+                except OSError as e:
+                    raise click.ClickException(f"Error pruning {root}: {e}") from e
+                for path in pruned:
                     self.logger(f"Pruned {path}")
         if self.config_data.transform:
             for command in self.config_data.transform.commands:

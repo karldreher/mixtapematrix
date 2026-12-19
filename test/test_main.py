@@ -292,6 +292,28 @@ def prune_config(tmp_path):
     return config, out
 
 
+@pytest.mark.parametrize(
+    ("target", "args", "message"),
+    [
+        ("shutil.copyfile", [], "Error copying"),
+        ("os.remove", ["--prune"], "Error pruning"),
+    ],
+)
+def test_run_reports_file_errors_as_one_line(
+    tmp_path, monkeypatch, target, args, message
+):
+    config, _ = prune_config(tmp_path)
+
+    def fail(*_):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(target, fail)
+    result = CliRunner().invoke(cli, ["run", "--config", str(config), *args])
+    assert result.exit_code == 1
+    assert f"Error: {message}" in result.output
+    assert "denied" in result.output
+
+
 def test_run_without_prune_keeps_extra_files(tmp_path):
     config, out = prune_config(tmp_path)
     assert CliRunner().invoke(cli, ["run", "--config", str(config)]).exit_code == 0
